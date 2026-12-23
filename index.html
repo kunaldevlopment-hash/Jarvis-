@@ -51,7 +51,7 @@ function speak(t){
   const u=new SpeechSynthesisUtterance(t);
   const v=speechSynthesis.getVoices();
   u.voice=v.find(x=>/daniel|arthur|uk english male/i.test(x.name))||v.find(x=>x.lang.replace('_','-')==='en-GB')||null;
-  u.lang='en-GB';u.pitch=0.9;u.rate=1.02;
+  u.lang='en-GB';u.pitch=0.7;u.rate=1.05;
   speechSynthesis.speak(u);
 }
 
