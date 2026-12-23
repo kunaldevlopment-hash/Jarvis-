@@ -31,13 +31,18 @@ input{flex:1;min-width:0;font:inherit;padding:12px;border-radius:12px;border:1px
 <button id="save">Save training</button> <span id="saved" role="status"></span></details>
 <details style="width:100%;max-width:520px;padding:0 16px"><summary>Gemini key</summary>
 <input id="key" type="password" autocomplete="off" style="width:100%" placeholder="Paste your key, saved on this phone only"></details>
+<details style="width:100%;max-width:520px;padding:0 16px"><summary>Voice</summary>
+<select id="voice" style="width:100%;font:inherit" aria-label="Voice"></select>
+<label>Depth <input id="pitch" type="range" min="0.5" max="1.3" step="0.05" value="0.75"></label><br>
+<label>Speed <input id="rate" type="range" min="0.7" max="1.4" step="0.05" value="1.05"></label><br>
+<button id="test">Test voice</button></details>
 <div id="log"></div>
 <div id="bar"><input id="text" placeholder="Ask Jarvis" aria-label="Message"><button id="send">Send</button></div>
 <script>
 const $=id=>document.getElementById(id);
 const history=[];
 let busy=false,canSave=true;
-  const persona="You are Jarvis, a polite, dry-witted British butler-style AI assistant. Call the user sir unless told otherwise. Replies are spoken aloud, so keep them to 1-3 short sentences with no markdown. You can only chat; never claim to control the phone or devices.";
+const persona="You are Jarvis, a polite, dry-witted British butler-style AI assistant. Call the user sir unless told otherwise. Replies are spoken aloud, so keep them to 1-3 short sentences with no markdown. You can only chat; never claim to control the phone or devices.";
 const ready=Promise.resolve();
 $('mem').value=localStorage.getItem('training')||'';
 $('key').value=localStorage.getItem('key')||'';
@@ -50,8 +55,9 @@ function speak(t){
   speechSynthesis.cancel();
   const u=new SpeechSynthesisUtterance(t);
   const v=speechSynthesis.getVoices();
-  u.voice=v.find(x=>/daniel|arthur|uk english male/i.test(x.name))||v.find(x=>x.lang.replace('_','-')==='en-GB')||null;
-  u.lang='en-GB';u.pitch=0.7;u.rate=1.05;
+  u.voice=v.find(x=>x.name===$('voice').value)||v.find(x=>/daniel|arthur|uk english male/i.test(x.name))||v.find(x=>x.lang.replace('_','-')==='en-GB')||null;
+  u.lang=u.voice?u.voice.lang:'en-GB';
+  u.pitch=+$('pitch').value;u.rate=+$('rate').value;
   speechSynthesis.speak(u);
 }
 
@@ -97,6 +103,37 @@ $('core').onclick=()=>{
   rec.onerror=fallback;
   $('status').textContent='Listening';
   try{rec.start();}catch(e){fallback();}
+};
+
+function voices(){
+  if(!window.speechSynthesis)return;
+  const list=speechSynthesis.getVoices().filter(v=>/^(en|hi)/i.test(v.lang));
+  $('voice').replaceChildren(new Option('Automatic',''),...list.map(v=>new Option(v.name+' ('+v.lang+')',v.name)));
+  $('voice').value=localStorage.getItem('voice')||'';
+}
+voices();
+if(window.speechSynthesis)speechSynthesis.onvoiceschanged=voices;
+for(const id of ['voice','pitch','rate']){
+  if(id!=='voice')$(id).value=localStorage.getItem(id)||$(id).value;
+  $(id).onchange=()=>localStorage.setItem(id,$(id).value);
+}
+$('test').onclick=()=>speak('Good evening, sir. All systems are online.');
+
+let timer;
+$('text').oninput=()=>{clearTimeout(timer);timer=setTimeout(()=>ask($('text').value),2000);};
+
+const APPS={youtube:'https://www.youtube.com',whatsapp:'whatsapp://send',instagram:'https://www.instagram.com',facebook:'https://www.facebook.com',maps:'https://maps.google.com',google:'https://www.google.com',gmail:'https://mail.google.com',spotify:'https://open.spotify.com'};
+const askAI=ask;
+ask=async q=>{
+  clearTimeout(timer);
+  const m=q.toLowerCase().match(/\bopen (youtube|whatsapp|instagram|facebook|maps|google|gmail|spotify)\b/);
+  if(!m)return askAI(q);
+  $('text').value='';add(q,true);speak('Opening '+m[1]+', sir.');
+  const a=document.createElement('a');
+  a.href=APPS[m[1]];a.textContent='Tap to open '+m[1];
+  a.className='m';a.style.display='block';a.style.color='var(--arc)';
+  $('log').appendChild(a);$('log').scrollTop=1e9;
+  setTimeout(()=>a.click(),1500);
 };
 </script>
 </body>
