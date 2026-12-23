@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jarvis</title>
+<link rel="manifest" href='data:application/manifest+json,{"name":"Jarvis","short_name":"Jarvis","display":"standalone"}'>
+<style>
+:root{--bg:#eef5f8;--ink:#0d2430;--panel:#ffffff;--arc:#067a99;--on:#ffffff;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#07141c;--ink:#dff6ff;--panel:#10242f;--arc:#4fd8f5;--on:#04141b;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;height:100dvh;display:flex;flex-direction:column;align-items:center;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+#core{width:130px;height:130px;flex:none;margin:20px 0 6px;border-radius:50%;border:3px solid var(--arc);background:radial-gradient(circle,var(--arc) 0 22%,transparent 23% 38%,var(--arc) 39% 42%,transparent 43%);color:var(--ink);cursor:pointer}
+#core.busy{animation:p 1s infinite alternate}
+@keyframes p{to{box-shadow:0 0 36px var(--arc);transform:scale(1.05)}}
+@media (prefers-reduced-motion:reduce){#core.busy{animation:none;box-shadow:0 0 30px var(--arc)}}
+#status{margin:4px}
+#log{flex:1;width:100%;max-width:520px;overflow-y:auto;padding:8px 16px}
+.m{background:var(--panel);color:var(--ink);padding:10px 14px;border-radius:14px;margin:8px 32px 8px 0;white-space:pre-wrap}
+.me{margin:8px 0 8px 32px;border:1px solid var(--arc)}
+#bar{display:flex;gap:8px;width:100%;max-width:520px;padding:12px}
+input{flex:1;min-width:0;font:inherit;padding:12px;border-radius:12px;border:1px solid var(--arc);background:var(--panel);color:var(--ink)}
+#send{font:inherit;padding:0 18px;border:0;border-radius:12px;background:var(--arc);color:var(--on)}
+</style>
+</head>
+<body>
+<button id="core" aria-label="Tap to speak"></button>
+<p id="status">Tap the reactor to speak, or type.</p>
+<details style="width:100%;max-width:520px;padding:0 16px"><summary>Train Jarvis</summary>
+<textarea id="mem" rows="5" style="width:100%;font:inherit;background:var(--panel);color:var(--ink)" placeholder="One fact or rule per line. Example: Call me Boss."></textarea>
+<button id="save">Save training</button> <span id="saved" role="status"></span></details>
+<details style="width:100%;max-width:520px;padding:0 16px"><summary>Gemini key</summary>
+<input id="key" type="password" autocomplete="off" style="width:100%" placeholder="Paste your key, saved on this phone only"></details>
+<div id="log"></div>
+<div id="bar"><input id="text" placeholder="Ask Jarvis" aria-label="Message"><button id="send">Send</button></div>
+<script>
+const $=id=>document.getElementById(id);
+const history=[];
+let busy=false,canSave=true;
+const ready=Promise.resolve();
+$('mem').value=localStorage.getItem('training')||'';
+$('key').value=localStorage.getItem('key')||'';
+$('key').onchange=()=>localStorage.setItem('key',$('key').value.trim());
+function save(){localStorage.setItem('training',$('mem').value);$('saved').textContent='Saved';}
+function add(t,me){const d=document.createElement('div');d.className='m'+(me?' me':'');d.textContent=t;$('log').appendChild(d);$('log').scrollTop=1e9;}
+
+function speak(t){
+  if(!window.speechSynthesis)return;
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(t);
+  const v=speechSynthesis.getVoices();
+  u.voice=v.find(x=>/daniel|arthur|uk english male/i.test(x.name))||v.find(x=>x.lang.replace('_','-')==='en-GB')||null;
+  u.lang='en-GB';u.pitch=0.9;u.rate=1.02;
+  speechSynthesis.speak(u);
+}
+
+async function ask(q){
+  q=q.trim();
+  if(!q||busy)return;
+  busy=true;$('text').value='';add(q,true);
+  speak(' '); // unlocks audio on iPhone
+  $('core').classList.add('busy');$('status').textContent='Thinking';
+  history.push({role:'user',content:q});
+  await ready;
+  const fact=q.match(/^(?:jarvis[, ]+)?remember (?:that )?(.+)/i);
+  if(fact){$('mem').value=($('mem').value+'\n'+fact[1]).trim();await save();}
+  try{
+    const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',{method:'POST',
+      headers:{'Content-Type':'application/json','x-goog-api-key':$('key').value.trim()},
+      body:JSON.stringify({systemInstruction:{parts:[{text:persona+'\nUser training:\n'+$('mem').value}]},
+        contents:history.map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.content}]}))})});
+    if(!r.ok)throw new Error(r.status);
+    const data=await r.json();
+    const a=data.candidates[0].content.parts.filter(p=>!p.thought).map(p=>p.text||'').join('');
+    history.push({role:'assistant',content:a});add(a);speak(a);
+    $('status').textContent='Tap the reactor to speak, or type.';
+  }catch(e){
+    history.pop();$('text').value=q;
+    $('status').textContent='No reply ('+e.message+'). Check your key and connection.';
+  }
+  busy=false;$('core').classList.remove('busy');
+}
+
+$('save').onclick=save;
+$('send').onclick=()=>ask($('text').value);
+$('text').onkeydown=e=>{if(e.key==='Enter')ask(e.target.value);};
+
+$('core').onclick=()=>{
+  const R=window.SpeechRecognition||window.webkitSpeechRecognition;
+  const fallback=()=>{$('status').textContent='Mic unavailable here. Use your keyboard mic instead.';$('text').focus();};
+  if(!R)return fallback();
+  if(window.speechSynthesis)speechSynthesis.cancel();
+  const rec=new R();
+  rec.lang=navigator.language;
+  rec.onresult=e=>ask(e.results[0][0].transcript);
+  rec.onerror=fallback;
+  $('status').textContent='Listening';
+  try{rec.start();}catch(e){fallback();}
+};
+</script>
+</body>
+</html>
