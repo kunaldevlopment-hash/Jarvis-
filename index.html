@@ -20,7 +20,19 @@ body{margin:0;height:100dvh;display:flex;flex-direction:column;align-items:cente
 .me{margin:8px 0 8px 32px;border:1px solid var(--arc)}
 #bar{display:flex;gap:8px;width:100%;max-width:520px;padding:12px}
 input{flex:1;min-width:0;font:inherit;padding:12px;border-radius:12px;border:1px solid var(--arc);background:var(--panel);color:var(--ink)}
-#send{font:inherit;padding:0 18px;border:0;border-radius:12px;background:var(--arc);color:var(--on)}
+#send{font:inherit;padding:0 18px;border:0;border-radius:12px;background:var(--arc);color:var(--on)} 
+  :root{--bg:#020b12;--ink:#d8f8ff;--panel:#07202d;--arc:#35e0ff;--on:#011018;color-scheme:dark}
+body{background:radial-gradient(circle at 50% 12%,#0b3446,#020b12 60%);font-family:ui-monospace,monospace}
+body::before{content:'J.A.R.V.I.S';margin-top:14px;letter-spacing:8px;color:var(--arc);text-shadow:0 0 12px var(--arc)}
+#core{position:relative;border:2px solid var(--arc);box-shadow:0 0 25px var(--arc),inset 0 0 25px var(--arc)}
+#core::after{content:'';position:absolute;inset:-12px;border-radius:50%;border:4px dashed var(--arc);opacity:.6;animation:spin 12s linear infinite}
+#core.busy::after{animation-duration:2s}
+@keyframes spin{to{transform:rotate(360deg)}}
+.m{border-left:3px solid var(--arc);box-shadow:0 0 10px #35e0ff33}
+summary{color:var(--arc);padding:4px 0}
+input,select,textarea{border-radius:20px;box-shadow:0 0 8px #35e0ff44}
+button:not(#core){border:0;border-radius:20px;padding:8px 18px;background:var(--arc);color:var(--on);font-weight:bold}
+@media (prefers-reduced-motion:reduce){#core::after{animation:none}}
 </style>
 </head>
 <body>
